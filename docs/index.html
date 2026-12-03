@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>今日応募できる懸賞リスト</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; margin: 0; padding: 16px; line-height: 1.6; }
+  main { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  .meta { opacity: .75; font-size: .9rem; margin-bottom: 16px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .controls input, .controls select { padding: 8px; font-size: 1rem; border: 1px solid #8888; border-radius: 8px; background: transparent; color: inherit; }
+  .controls input { flex: 1 1 200px; }
+  .card { border: 1px solid #8886; border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+  .card h2 { font-size: 1.1rem; margin: 0 0 6px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .badge { font-size: .8rem; border: 1px solid #8888; border-radius: 999px; padding: 1px 10px; }
+  .badge.urgent { border-color: #d33; color: #d33; font-weight: 700; }
+  .badge.free { border-color: #2a7; color: #2a7; }
+  .detail { font-size: .92rem; margin: 4px 0; }
+  .detail b { font-weight: 600; }
+  a.official { display: inline-block; margin-top: 8px; }
+  .empty { opacity: .75; padding: 24px 0; text-align: center; }
+  footer { margin-top: 24px; font-size: .85rem; opacity: .75; }
+</style>
+</head>
+<body>
+<main>
+  <h1>今日応募できる懸賞リスト</h1>
+  <p class="meta" id="meta">読み込み中…</p>
+
+  <div class="controls">
+    <input id="q" type="search" placeholder="キーワードで探す（賞品、主催者など）">
+    <select id="method">
+      <option value="">応募方法：すべて</option>
+      <option value="web">Webフォーム</option>
+      <option value="sns">SNS</option>
+      <option value="line">LINE</option>
+      <option value="app">アプリ</option>
+      <option value="closed">購入・レシート</option>
+      <option value="postcard">はがき</option>
+    </select>
+    <select id="genre">
+      <option value="">ジャンル：すべて</option>
+    </select>
+    <select id="sort">
+      <option value="deadline">締切が近い順</option>
+      <option value="winners">当選人数が多い順</option>
+    </select>
+    <label><input type="checkbox" id="showExpired"> 期限切れも表示</label>
+  </div>
+
+  <div id="list"></div>
+  <p class="empty" id="empty" hidden>条件に合う懸賞がありません。</p>
+
+  <footer>
+    <p>この一覧は主催者の公式ページで確認した情報です。応募条件は変わることがあるため、応募前に必ず公式ページで最新情報を確認してください。最終更新日時は日本時間（Asia/Tokyo）です。</p>
+  </footer>
+</main>
+
+<script>
+const METHOD_LABEL = { web: "Webフォーム", sns: "SNS", line: "LINE", app: "アプリ", closed: "購入・レシート", postcard: "はがき" };
+let items = [];
+
+function todayJST() {
+  return new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Tokyo" }));
+}
+function isOpen(g, now) {
+  if (new Date(g.deadline) < now) return false;
+  if (g.start_date) {
+    const start = new Date(g.start_date + "T00:00:00+09:00");
+    if (start > now) return false;
+  }
+  return true;
+}
+function daysLeft(g, now) {
+  return Math.ceil((new Date(g.deadline) - now) / 86400000);
+}
+function fmtDate(iso) {
+  const d = new Date(iso);
+  return d.toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", weekday: "short" });
+}
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function render() {
+  const now = todayJST();
+  const q = document.getElementById("q").value.trim().toLowerCase();
+  const method = document.getElementById("method").value;
+  const genre = document.getElementById("genre").value;
+  const sort = document.getElementById("sort").value;
+  const showExpired = document.getElementById("showExpired").checked;
+
+  let rows = items.filter(g => showExpired || isOpen(g, now));
+  if (method) rows = rows.filter(g => g.method === method);
+  if (genre) rows = rows.filter(g => g.genre === genre);
+  if (q) rows = rows.filter(g => [g.title, g.organizer, g.prize, g.genre].join(" ").toLowerCase().includes(q));
+  rows.sort((a, b) => sort === "winners"
+    ? (b.winners ?? -1) - (a.winners ?? -1)
+    : new Date(a.deadline) - new Date(b.deadline));
+
+  document.getElementById("empty").hidden = rows.length > 0;
+  document.getElementById("list").innerHTML = rows.map(g => {
+    const left = daysLeft(g, now);
+    const open = isOpen(g, now);
+    const winners = g.winners == null ? "当選人数は公式に記載なし" : `当選 ${g.winners}${esc(g.winners_unit)}`;
+    return `<article class="card">
+      <h2>${esc(g.title)}</h2>
+      <div class="badges">
+        <span class="badge ${open && left <= 3 ? "urgent" : ""}">${open ? (left <= 0 ? "今日まで" : `あと${left}日`) : "期限切れ"}・締切 ${fmtDate(g.deadline)}</span>
+        <span class="badge">${esc(METHOD_LABEL[g.method] || g.method)}</span>
+        ${g.purchase_required ? `<span class="badge">購入が必要</span>` : `<span class="badge free">購入不要</span>`}
+        <span class="badge">${esc(g.genre)}</span>
+        <span class="badge">${winners}</span>
+      </div>
+      <p class="detail"><b>賞品</b> ${esc(g.prize)}</p>
+      <p class="detail"><b>主催</b> ${esc(g.organizer)}</p>
+      <p class="detail"><b>応募方法</b> ${esc(g.method_detail)}</p>
+      <p class="detail"><b>応募資格</b> ${esc(g.eligibility)}</p>
+      ${g.announcement ? `<p class="detail"><b>当選発表</b> ${esc(g.announcement)}</p>` : ""}
+      <a class="official" href="${esc(g.official_url)}" target="_blank" rel="noopener">公式ページで確認して応募する</a>
+    </article>`;
+  }).join("");
+}
+
+async function load() {
+  const res = await fetch("data/giveaways.json", { cache: "no-store" });
+  const data = await res.json();
+  items = data.giveaways || [];
+  const updated = new Date(data.updated_at).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" });
+  const now = todayJST();
+  const openCount = items.filter(g => isOpen(g, now)).length;
+  document.getElementById("meta").textContent = `最終更新 ${updated} / 今日応募できる懸賞 ${openCount}件（全${items.length}件）`;
+  const genres = [...new Set(items.map(g => g.genre))].sort();
+  const sel = document.getElementById("genre");
+  genres.forEach(gn => { const o = document.createElement("option"); o.value = gn; o.textContent = gn; sel.appendChild(o); });
+  render();
+}
+["q", "method", "genre", "sort", "showExpired"].forEach(id =>
+  document.getElementById(id).addEventListener("input", render));
+load().catch(() => { document.getElementById("meta").textContent = "データの読み込みに失敗しました。"; });
+</script>
+</body>
+</html>
