@@ -1,5 +1,5 @@
 name: "entry_giveaway"
 title: "今日応募できる懸賞リスト"
-description: "日本在住の人が今日応募できる懸賞を公式情報で検証して一覧化し、GitHub Pagesで閲覧できる形で公開するときに使う。"
+description: "日本在住の人が今日応募できる懸賞を、Instagram、Facebook、Threads などの公式情報で検証し、利用者自身の応募台帳（Google スプレッドシート）に記録するときに使う。"
 category: "Shopping"
 include_in_prompt: false
